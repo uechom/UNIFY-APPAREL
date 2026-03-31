@@ -96,6 +96,22 @@ body {
   font-weight: 700;
 }
 
+.nav-user {
+  font-weight: 700;
+  color: #5c3f52;
+  background: #fff6fb;
+  border: 1px solid #e8d2df;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+
+.nav-signout {
+  margin-top: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
 .cart-badge {
   min-width: 20px;
   padding: 2px 6px;
@@ -618,6 +634,49 @@ body {
   margin-top: 12px;
 }
 
+.auth-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.auth-card h2 {
+  margin: 0 0 12px;
+}
+
+.auth-copy {
+  margin: 0 0 12px;
+  color: var(--text-soft);
+}
+
+.google-button {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #db4437, #a52714);
+}
+
+.google-button:hover {
+  background: linear-gradient(135deg, #c53929, #8d1f10);
+}
+
+.auth-link-line {
+  margin: 14px 0 0;
+  color: var(--text-soft);
+}
+
+.inline-link-button {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-primary-dark);
+  text-decoration: underline;
+}
+
+.inline-link-button:hover {
+  background: transparent;
+}
+
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -722,6 +781,10 @@ th {
 
   .shop-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .auth-layout {
+    grid-template-columns: 1fr;
   }
 
   .checkout-layout {

@@ -1,9 +1,11 @@
 import { ChangeEvent, FormEvent, JSX, useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 const brandName = "Unify Apparel";
 const CONTACT_STORAGE_KEY = "unifyApparelContactMessages";
 const CART_STORAGE_KEY = "unifyApparelCart";
+const CUSTOMER_STORAGE_KEY = "unifyApparelCustomers";
+const CUSTOMER_SESSION_KEY = "unifyApparelCustomerSession";
 
 type Gender = "Men" | "Women" | "Boys" | "Girls";
 type Season = "Summer" | "Winter" | "Spring" | "Sports wears";
@@ -32,6 +34,17 @@ type ContactForm = {
 };
 
 type ContactSubmission = ContactForm & { submittedAt: string };
+
+type CustomerAccount = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
+  authProvider: "basic" | "google";
+  createdAt: string;
+};
 
 const shopProducts: Product[] = [
   { id: "men-summer-1", name: "Men Linen Shirt Set", gender: "Men", season: "Summer", price: 69.99, image: "https://loremflickr.com/900/1200/men,fashion,summer?lock=101" },
@@ -90,6 +103,10 @@ function CartIcon(): JSX.Element {
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(amount);
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 function HomePage(): JSX.Element {
@@ -281,6 +298,298 @@ function ContactPage(): JSX.Element {
           {status ? <p className={`status ${status.kind}`}>{status.text}</p> : null}
         </form>
       </section>
+    </main>
+  );
+}
+
+function RegisterPage(): JSX.Element {
+  const navigate = useNavigate();
+  const [form, setForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    password: "",
+  });
+  const [gmailEmail, setGmailEmail] = useState("");
+  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string }>();
+
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = event.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const saveCustomer = (payload: Omit<CustomerAccount, "id" | "createdAt">): boolean => {
+    const customers = readStorage<CustomerAccount>(CUSTOMER_STORAGE_KEY);
+    const email = normalizeEmail(payload.email);
+    if (customers.some((entry) => normalizeEmail(entry.email) === email)) {
+      setStatus({ kind: "error", text: "An account with this email already exists." });
+      return false;
+    }
+
+    const customer: CustomerAccount = {
+      ...payload,
+      email,
+      id: `customer-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    customers.unshift(customer);
+    localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customers));
+    return true;
+  };
+
+  const onBasicRegister = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const payload = {
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim(),
+      password: form.password.trim(),
+      authProvider: "basic" as const,
+    };
+
+    if (Object.values(payload).some((value) => !value)) {
+      setStatus({ kind: "error", text: "Please complete all required fields." });
+      return;
+    }
+    if (payload.password.length < 6) {
+      setStatus({ kind: "error", text: "Password must be at least 6 characters." });
+      return;
+    }
+    if (!saveCustomer(payload)) {
+      return;
+    }
+
+    setForm({ firstName: "", lastName: "", email: "", phone: "", password: "" });
+    setStatus({ kind: "ok", text: "Registration successful. You can now sign in." });
+  };
+
+  const onGmailRegister = () => {
+    const email = normalizeEmail(gmailEmail);
+    if (!email || !email.endsWith("@gmail.com")) {
+      setStatus({ kind: "error", text: "Enter a valid Gmail address to continue." });
+      return;
+    }
+
+    const nameSeed = email.split("@")[0];
+    const inferred = nameSeed
+      .split(/[._-]+/)
+      .filter(Boolean)
+      .map((part) => part[0].toUpperCase() + part.slice(1))
+      .join(" ");
+
+    if (!saveCustomer({
+      firstName: inferred || "Customer",
+      lastName: "",
+      email,
+      phone: "",
+      password: "",
+      authProvider: "google",
+    })) {
+      return;
+    }
+
+    setGmailEmail("");
+    setStatus({ kind: "ok", text: "Gmail registration successful. You can sign in with Gmail now." });
+  };
+
+  return (
+    <main className="content">
+      <section className="section-block page-intro">
+        <p className="eyebrow">Register</p>
+        <h1>Create your customer account</h1>
+        <p>Register with basic customer information or use your Gmail account instead.</p>
+      </section>
+
+      <section className="auth-layout">
+        <article className="section-block auth-card">
+          <h2>Basic registration</h2>
+          <form className="contact-form" onSubmit={onBasicRegister}>
+            <div className="field-grid">
+              <label>
+                First Name
+                <input type="text" name="firstName" value={form.firstName} onChange={onChange} required />
+              </label>
+              <label>
+                Last Name
+                <input type="text" name="lastName" value={form.lastName} onChange={onChange} required />
+              </label>
+              <label>
+                Email
+                <input type="email" name="email" value={form.email} onChange={onChange} required />
+              </label>
+              <label>
+                Phone
+                <input type="tel" name="phone" value={form.phone} onChange={onChange} required />
+              </label>
+              <label className="full-span">
+                Password
+                <input type="password" name="password" value={form.password} onChange={onChange} minLength={6} required />
+              </label>
+            </div>
+            <button type="submit">Create account</button>
+          </form>
+        </article>
+
+        <article className="section-block auth-card">
+          <h2>Register with Gmail</h2>
+          <p className="auth-copy">Use your Gmail address to create a customer account quickly.</p>
+          <label>
+            Gmail address
+            <input
+              type="email"
+              placeholder="you@gmail.com"
+              value={gmailEmail}
+              onChange={(event) => setGmailEmail(event.target.value)}
+            />
+          </label>
+          <button type="button" className="google-button" onClick={onGmailRegister}>
+            Continue with Gmail
+          </button>
+          <p className="auth-link-line">
+            Already registered? <button type="button" className="inline-link-button" onClick={() => navigate("/login")}>Sign in</button>
+          </p>
+        </article>
+      </section>
+
+      {status ? (
+        <section className="section-block">
+          <p className={`status ${status.kind}`}>{status.text}</p>
+        </section>
+      ) : null}
+    </main>
+  );
+}
+
+type LoginPageProps = {
+  onLogin: (email: string) => void;
+};
+
+function LoginPage({ onLogin }: LoginPageProps): JSX.Element {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [gmailEmail, setGmailEmail] = useState("");
+  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string }>();
+
+  const onBasicSignIn = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedEmail = normalizeEmail(email);
+    const customers = readStorage<CustomerAccount>(CUSTOMER_STORAGE_KEY);
+    const customer = customers.find((entry) => normalizeEmail(entry.email) === normalizedEmail);
+
+    if (!customer) {
+      setStatus({ kind: "error", text: "No account found for this email." });
+      return;
+    }
+    if (customer.authProvider !== "basic") {
+      setStatus({ kind: "error", text: "This account uses Gmail sign-in. Use the Gmail option below." });
+      return;
+    }
+    if (customer.password !== password.trim()) {
+      setStatus({ kind: "error", text: "Incorrect password." });
+      return;
+    }
+
+    onLogin(customer.email);
+    setStatus({ kind: "ok", text: "Signed in successfully." });
+    navigate("/");
+  };
+
+  const onGmailSignIn = () => {
+    const normalizedGmail = normalizeEmail(gmailEmail);
+    if (!normalizedGmail || !normalizedGmail.endsWith("@gmail.com")) {
+      setStatus({ kind: "error", text: "Enter a valid Gmail address." });
+      return;
+    }
+
+    const customers = readStorage<CustomerAccount>(CUSTOMER_STORAGE_KEY);
+    const existing = customers.find((entry) => normalizeEmail(entry.email) === normalizedGmail);
+    if (existing && existing.authProvider !== "google") {
+      setStatus({ kind: "error", text: "This email is registered with password sign-in. Use email and password." });
+      return;
+    }
+
+    if (!existing) {
+      const nameSeed = normalizedGmail.split("@")[0];
+      const inferred = nameSeed
+        .split(/[._-]+/)
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(" ");
+
+      const customer: CustomerAccount = {
+        id: `customer-${Date.now()}`,
+        firstName: inferred || "Customer",
+        lastName: "",
+        email: normalizedGmail,
+        phone: "",
+        password: "",
+        authProvider: "google",
+        createdAt: new Date().toISOString(),
+      };
+      customers.unshift(customer);
+      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customers));
+    }
+
+    onLogin(normalizedGmail);
+    setStatus({ kind: "ok", text: "Signed in with Gmail successfully." });
+    navigate("/");
+  };
+
+  return (
+    <main className="content">
+      <section className="section-block page-intro">
+        <p className="eyebrow">Sign In</p>
+        <h1>Welcome back</h1>
+        <p>Sign in with your registered details or use Gmail.</p>
+      </section>
+
+      <section className="auth-layout">
+        <article className="section-block auth-card">
+          <h2>Email and password</h2>
+          <form className="contact-form" onSubmit={onBasicSignIn}>
+            <div className="field-grid">
+              <label className="full-span">
+                Email
+                <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+              </label>
+              <label className="full-span">
+                Password
+                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+              </label>
+            </div>
+            <button type="submit">Sign in</button>
+          </form>
+        </article>
+
+        <article className="section-block auth-card">
+          <h2>Use Gmail account</h2>
+          <p className="auth-copy">Use your Gmail address to sign in. New Gmail users are registered automatically.</p>
+          <label>
+            Gmail address
+            <input
+              type="email"
+              placeholder="you@gmail.com"
+              value={gmailEmail}
+              onChange={(event) => setGmailEmail(event.target.value)}
+            />
+          </label>
+          <button type="button" className="google-button" onClick={onGmailSignIn}>
+            Continue with Gmail
+          </button>
+          <p className="auth-link-line">
+            New here? <Link to="/register">Create account</Link>
+          </p>
+        </article>
+      </section>
+
+      {status ? (
+        <section className="section-block">
+          <p className={`status ${status.kind}`}>{status.text}</p>
+        </section>
+      ) : null}
     </main>
   );
 }
@@ -562,11 +871,28 @@ function readStorage<T>(key: string): T[] {
 
 function App(): JSX.Element {
   const [cart, setCart] = useState<CartItem[]>(() => readStorage<CartItem>(CART_STORAGE_KEY));
+  const [customerEmail, setCustomerEmail] = useState<string | null>(() => localStorage.getItem(CUSTOMER_SESSION_KEY));
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + item.quantity, 0), [cart]);
+  const activeCustomerName = useMemo(() => {
+    if (!customerEmail) {
+      return null;
+    }
+    const customers = readStorage<CustomerAccount>(CUSTOMER_STORAGE_KEY);
+    const customer = customers.find((entry) => normalizeEmail(entry.email) === normalizeEmail(customerEmail));
+    return customer ? (customer.firstName || customer.email) : customerEmail;
+  }, [customerEmail]);
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
   }, [cart]);
+
+  useEffect(() => {
+    if (customerEmail) {
+      localStorage.setItem(CUSTOMER_SESSION_KEY, customerEmail);
+      return;
+    }
+    localStorage.removeItem(CUSTOMER_SESSION_KEY);
+  }, [customerEmail]);
 
   const addToCart = (product: Product, quantity: number) => {
     const safeQuantity = Number.isNaN(quantity) || quantity < 1 ? 1 : Math.floor(quantity);
@@ -596,6 +922,10 @@ function App(): JSX.Element {
     setCart((prev) => prev.filter((entry) => entry.productId !== productId));
   };
 
+  const signOut = () => {
+    setCustomerEmail(null);
+  };
+
   return (
     <div className="app-shell">
       <header className="top-bar">
@@ -611,6 +941,17 @@ function App(): JSX.Element {
           <NavLink to="/checkout" className={({ isActive }) => `nav-link checkout-nav${isActive ? " active" : ""}`}>
             Checkout <span className="cart-badge">{cartCount}</span>
           </NavLink>
+          {customerEmail ? (
+            <>
+              <span className="nav-user">Hi, {activeCustomerName}</span>
+              <button type="button" className="nav-signout" onClick={signOut}>Sign out</button>
+            </>
+          ) : (
+            <>
+              <NavLink to="/login" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>Sign In</NavLink>
+              <NavLink to="/register" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>Register</NavLink>
+            </>
+          )}
         </nav>
       </header>
 
@@ -619,6 +960,8 @@ function App(): JSX.Element {
         <Route path="/shop" element={<ShopPage products={shopProducts} onAddToCart={addToCart} />} />
         <Route path="/about-us" element={<AboutPage />} />
         <Route path="/contact-us" element={<ContactPage />} />
+        <Route path="/login" element={<LoginPage onLogin={setCustomerEmail} />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route
           path="/checkout"
           element={(
